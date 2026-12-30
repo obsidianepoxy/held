@@ -1,0 +1,47 @@
+name: windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: build the window app
+        run: cl /nologo /W4 /O2 /utf-8 /Fe:held.exe held.c core.c selftest.c user32.lib gdi32.lib comdlg32.lib shell32.lib rstrtmgr.lib /link /SUBSYSTEM:WINDOWS
+
+      - name: build the console test
+        run: cl /nologo /W4 /O2 /utf-8 /Fe:test_core.exe test_core.c core.c selftest.c
+
+      - name: run the core tests
+        run: .\test_core.exe
+
+      - name: run --selftest in the exe
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\held.exe -ArgumentList '--selftest' -Wait -PassThru
+          Write-Host "exit code:" $p.ExitCode
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: publish the exe
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: held v1.0.0
+          body: |
+            **held** — who is holding this file?
+
+            Download `held.exe`, run it, drop a file on the window.
+          files: held.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
